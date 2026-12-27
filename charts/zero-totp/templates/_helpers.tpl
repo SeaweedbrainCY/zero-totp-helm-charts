@@ -85,16 +85,19 @@ app.kubernetes.io/component: mariadb
 {{- end }}
 
 {{/*
-"host:port" of the database, depending on database.type
+"host:port" of the database, depending on database.type and database.embedded.engine
 */}}
 {{- define "zero-totp.database.address" -}}
-{{- if eq .Values.database.type "mariadb" -}}
+{{- if eq .Values.database.type "embedded" -}}
+{{- if ne .Values.database.embedded.engine "mariadb" -}}
+{{ fail (printf "database.embedded.engine %q is not supported: use \"mariadb\" (or database.type \"external\")" .Values.database.embedded.engine) }}
+{{- end -}}
 {{ include "zero-totp.mariadb.fullname" . }}:3306
 {{- else if eq .Values.database.type "external" -}}
 {{ required "database.external.host is required when database.type is external" .Values.database.external.host }}:{{ .Values.database.external.port }}
-{{- else if eq .Values.database.type "sqlite" -}}
-{{ fail "database.type sqlite is not supported by the Zero-TOTP API yet, use mariadb or external" }}
+{{- else if eq .Values.database.type "mariadb" -}}
+{{ fail "database.type \"mariadb\" no longer exists: use database.type \"embedded\" (with database.embedded.engine: mariadb)" }}
 {{- else -}}
-{{ fail "database.type must be mariadb or external" }}
+{{ fail "database.type must be \"embedded\" or \"external\"" }}
 {{- end -}}
 {{- end }}

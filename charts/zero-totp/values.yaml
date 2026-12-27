@@ -6,7 +6,7 @@ domain: ""
 #   private.pem, public.pem                       (signing keys, mounted as files)
 #   flask-secret-key
 #   server-side-encryption-key
-#   database-password                             (only when database.type is "mariadb":
+#   database-password                             (when database.type is "embedded":
 #                                                  also database-root-password)
 # Optional keys, injected as environment variables only when used:
 #   smtp-password                                 (email validation)
@@ -14,25 +14,39 @@ domain: ""
 #   sentry-dsn                                    (features.sentry)
 existingSecret: ""
 
+# Where Zero-TOTP stores its data.
 database:
-  # mariadb:  the chart runs a MariaDB server for you
-  # external: you bring your own MariaDB server
-  type: mariadb
+  # "embedded": the chart deploys and runs a database server for you, in your cluster.
+  # "external": you run the database server yourself and point the chart at it.
+  type: embedded
+
+  # Name of the database and of the user Zero-TOTP connects with.
+  # The password always comes from the existingSecret (key "database-password").
   name: zero_totp
   user: api
 
-  # Only used when type is "external"
-  external:
-    host: ""
-    port: 3306
+  # --- Settings for type: "embedded" ------------------------------------------
+  # The chart runs a database server for you, stored on a PersistentVolumeClaim.
+  embedded:
+    # Engine to run. Only "mariadb" is supported today
+    engine: mariadb
 
-  # Only used when type is "mariadb"
-  mariadb:
+    # Image of the database server (engine "mariadb").
     image: mariadb:11.8
+
+    # Persistent storage for the database files.
     storage:
       size: 5Gi
       className: ""      # empty = default StorageClass of the cluster
+
     resources: {}
+
+  # --- Settings for type: "external" ------------------------------------------
+  # Connection to a MariaDB server you already run. It must already contain the
+  # database and user defined above, with the password from the existingSecret.
+  external:
+    host: ""
+    port: 3306
 
 web:
   replicaCount: 1

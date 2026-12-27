@@ -1,4 +1,4 @@
-{{- if eq .Values.database.type "mariadb" -}}
+{{- if and (eq .Values.database.type "embedded") (eq .Values.database.embedded.engine "mariadb") -}}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -29,7 +29,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: mariadb
-          image: {{ .Values.database.mariadb.image | quote }}
+          image: {{ .Values.database.embedded.image | quote }}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -61,7 +61,7 @@ spec:
             exec:
               command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
             timeoutSeconds: 5
-          {{- with .Values.database.mariadb.resources }}
+          {{- with .Values.database.embedded.resources }}
           resources:
             {{- toYaml . | nindent 12 }}
           {{- end }}
@@ -83,10 +83,10 @@ spec:
         name: data
       spec:
         accessModes: ["ReadWriteOnce"]
-        {{- with .Values.database.mariadb.storage.className }}
+        {{- with .Values.database.embedded.storage.className }}
         storageClassName: {{ . }}
         {{- end }}
         resources:
           requests:
-            storage: {{ .Values.database.mariadb.storage.size }}
+            storage: {{ .Values.database.embedded.storage.size }}
 {{- end }}

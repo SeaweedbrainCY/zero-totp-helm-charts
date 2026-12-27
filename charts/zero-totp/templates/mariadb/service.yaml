@@ -1,4 +1,4 @@
-{{- if eq .Values.database.type "mariadb" -}}
+{{- if and (eq .Values.database.type "embedded") (eq .Values.database.embedded.engine "mariadb") -}}
 apiVersion: v1
 kind: Service
 metadata:
