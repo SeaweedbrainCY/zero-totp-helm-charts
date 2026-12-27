@@ -59,7 +59,7 @@ jobs:
         run: trivy fs --exit-code 1 --severity CRITICAL,HIGH --ignore-unfixed --quiet .
 
       - name: Run Trivy vulnerability scanner in config mode
-        run: trivy config --exit-code 1 --severity CRITICAL,HIGH --helm-set secrets.existingSecret=trivy-scan --quiet .
+        run: trivy config --exit-code 1 --severity CRITICAL,HIGH --helm-set existingSecret=trivy-scan --helm-set domain=zero-totp.example.com --quiet .
 
   helm_lint:
     name: Helm lint
@@ -72,14 +72,11 @@ jobs:
 
       - name: Lint and render Helm chart
         run: |
-          helm lint ./charts/zero-totp \
-            --set secrets.gameStartWebhookUrl="http://example.local/start" \
-            --set secrets.goalWebhookUrl="http://example.local/goal" \
-            --set secrets.shoutrrrNotificationUrl="discord://token@id"
-          helm lint ./charts/zero-totp \
-            --set secrets.existingSecret="ci-test"
-          helm template test ./charts/zero-totp \
-            --set secrets.existingSecret="ci-test" > /dev/null
+          # The chart requires "domain" and "existingSecret": the example values files provide them.
+          helm lint ./charts/zero-totp -f examples/mariadb.yaml
+          helm lint ./charts/zero-totp -f examples/external.yaml
+          helm template test ./charts/zero-totp -f examples/mariadb.yaml > /dev/null
+          helm template test ./charts/zero-totp -f examples/external.yaml > /dev/null
 
   poutine:
       runs-on: ubuntu-latest
