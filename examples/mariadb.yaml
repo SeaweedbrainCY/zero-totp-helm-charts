@@ -1,0 +1,17 @@
+# The chart runs MariaDB for you.
+domain: zero-totp.example.com
+existingSecret: zero-totp-secrets
+
+database:
+  type: mariadb
+
+api:
+  config:
+    api:
+      trusted_proxy:
+        - 10.42.0.0/16   # IPs of your ingress controller (here, the default k3s pod network)
+
+ingress:
+  className: traefik
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt

@@ -1,0 +1,92 @@
+{{- if eq .Values.database.type "mariadb" -}}
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "zero-totp.mariadb.fullname" . }}
+  labels:
+    {{- include "zero-totp.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ include "zero-totp.mariadb.fullname" . }}
+  # Not configurable: more replicas would be separate, empty databases.
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "zero-totp.mariadb.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "zero-totp.mariadb.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        # "mysql" user of the official image
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mariadb
+          image: {{ .Values.database.mariadb.image | quote }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: mysql
+              containerPort: 3306
+          # Only read on the first start, when the data volume is empty.
+          env:
+            - name: MARIADB_DATABASE
+              value: {{ .Values.database.name | quote }}
+            - name: MARIADB_USER
+              value: {{ .Values.database.user | quote }}
+            - name: MARIADB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: database-password
+            - name: MARIADB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: database-root-password
+            # root can only connect from inside the pod
+            - name: MARIADB_ROOT_HOST
+              value: localhost
+          readinessProbe:
+            exec:
+              command: ["healthcheck.sh", "--connect", "--innodb_initialized"]
+            timeoutSeconds: 5
+          {{- with .Values.database.mariadb.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: run
+              mountPath: /run/mysqld
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+  # The volume survives "helm uninstall", so the data isn't lost by accident.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.database.mariadb.storage.className }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.database.mariadb.storage.size }}
+{{- end }}

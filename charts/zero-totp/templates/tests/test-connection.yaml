@@ -1,0 +1,31 @@
+# Run by "helm test": succeeds if the frontend, the API and its database respond.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ include "zero-totp.fullname" . }}-test
+  labels:
+    {{- include "zero-totp.labels" . | nindent 4 }}
+  annotations:
+    "helm.sh/hook": test
+    "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: wget
+      image: busybox:1.37
+      command: ["sh", "-c"]
+      args:
+        - >-
+          wget -q -O /dev/null http://{{ include "zero-totp.web.fullname" . }}/ &&
+          wget -q -O /dev/null http://{{ include "zero-totp.api.fullname" . }}:8080/api/v1/healthcheck
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]

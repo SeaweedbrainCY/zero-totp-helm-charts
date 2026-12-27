@@ -1,0 +1,22 @@
+# You bring your own MariaDB server.
+domain: zero-totp.example.com
+existingSecret: zero-totp-secrets
+
+database:
+  type: external
+  name: zero_totp
+  user: api
+  external:
+    host: mariadb.example.lan
+    port: 3306
+
+api:
+  config:
+    api:
+      trusted_proxy:
+        - 10.42.0.0/16   # IPs of your ingress controller (here, the default k3s pod network)
+
+ingress:
+  className: traefik
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt

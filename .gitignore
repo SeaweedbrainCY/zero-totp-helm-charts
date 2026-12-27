@@ -1,0 +1,5 @@
+### Helm ###
+# Chart dependencies
+**/charts/*.tgz
+# Output of helm template --output-dir
+/rendered/

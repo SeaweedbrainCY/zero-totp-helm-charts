@@ -1,0 +1,87 @@
+# REQUIRED. Public domain of the instance, without protocol or path.
+domain: ""
+
+# REQUIRED. Name of a Secret you create yourself (see the README), with these keys:
+#   flask-secret-key, server-side-encryption-key, private.pem, public.pem, database-password
+#   database-root-password   only when database.type is "mariadb"
+existingSecret: ""
+
+database:
+  # mariadb:  the chart runs a MariaDB server for you
+  # external: you bring your own MariaDB server
+  type: mariadb
+  name: zero_totp
+  user: api
+
+  # Only used when type is "external"
+  external:
+    host: ""
+    port: 3306
+
+  # Only used when type is "mariadb"
+  mariadb:
+    image: mariadb:11.8
+    storage:
+      size: 5Gi
+      className: ""      # empty = default StorageClass of the cluster
+    resources: {}
+
+web:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/seaweedbraincy/zero-totp-frontend
+    tag: ""              # defaults to .Chart.AppVersion — never use "latest"
+    pullPolicy: IfNotPresent
+  uid: 101
+  gid: 101
+  resources: {}
+
+api:
+  replicaCount: 1
+  image:
+    repository: ghcr.io/seaweedbraincy/zero-totp-api
+    tag: ""              # must support ${ENV_VAR} in config.yml: 2.3.9 does NOT
+    pullPolicy: IfNotPresent
+  uid: 1001
+  gid: 1001
+  resources: {}
+
+  # Migrate the database when the API starts. Off by default, so you can back it up first.
+  # Keep replicaCount at 1 if you enable it.
+  autoMigrate: false
+
+  # Extra settings for config.yml, see Zero-TOTP's config-example.yml.
+  # No secrets here: write "${MY_VAR}" and define MY_VAR in extraEnv.
+  config:
+    api: {}
+      # IPs of your ingress controller. Without it, login rate limiting is skipped.
+      # trusted_proxy:
+      #   - 10.42.0.0/16
+    features:
+      signup_enabled: true
+      emails:
+        require_email_validation: false
+
+  extraEnv: []
+    # - name: SMTP_PASSWORD
+    #   valueFrom:
+    #     secretKeyRef:
+    #       name: my-smtp-secret
+    #       key: password
+
+  # Extra files, e.g. a GeoIP database or Google Drive credentials.
+  extraVolumes: []
+  extraVolumeMounts: []
+
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+    # cert-manager.io/cluster-issuer: letsencrypt
+  tls:
+    # Zero-TOTP requires HTTPS. Only disable this if TLS is terminated in front of the Ingress.
+    enabled: true
+    secretName: ""       # defaults to "<fullname>-tls"
+
+nameOverride: ""
+fullnameOverride: ""
