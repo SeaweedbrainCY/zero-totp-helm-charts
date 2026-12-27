@@ -1,3 +1,20 @@
+{{- $config := deepCopy .Values.api.config -}}
+{{- if not $config -}}
+{{- fail "api.config is required" -}}
+{{- end -}}
+{{- /* Chart-managed overrides, nothing else is hidden or hardcoded. */ -}}
+{{- $_ := set $config.environment "domain" (required "domain is required" .Values.domain) -}}
+{{- if empty $config.database.database_uri -}}
+{{- $_ := set $config.database "database_uri" (printf "mysql://%s:${DATABASE_PASSWORD}@%s/%s" .Values.database.user (include "zero-totp.database.address" .) .Values.database.name) -}}
+{{- end -}}
+{{- /* An empty sentry section would crash the API (it expects a dsn), so drop it. */ -}}
+{{- if empty $config.features.sentry -}}
+{{- $_ := unset $config.features "sentry" -}}
+{{- end -}}
+{{- /* Mirror the upstream check with a clearer error. */ -}}
+{{- if and .Values.api.config.features.emails.require_email_validation (or (empty $config.features.emails.email_smtp_server) (empty $config.features.emails.email_smtp_username)) -}}
+{{- fail "features.emails.require_email_validation is true but features.emails.email_smtp_server and email_smtp_username must be set" -}}
+{{- end -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -5,22 +22,7 @@ metadata:
   labels:
     {{- include "zero-totp.labels" . | nindent 4 }}
 data:
-  # ${VAR} is not Helm syntax: the API replaces it at startup with an environment variable,
-  # so that no secret is stored in this ConfigMap.
+  # ${VAR} is not Helm syntax: the API replaces it at startup with an environment variable
+  # sourced from existingSecret, so that no secret is stored in this ConfigMap.
   config.yml: |
-    environment:
-      type: production
-      config_version: 1.0
-      domain: {{ required "domain is required" .Values.domain }}
-    database:
-      database_uri: "mysql://{{ .Values.database.user }}:${DATABASE_PASSWORD}@{{ include "zero-totp.database.address" . }}/{{ .Values.database.name }}"
-    api:
-      private_key_path: /api/secret/private.pem
-      public_key_path: /api/secret/public.pem
-      flask_secret_key: ${FLASK_SECRET_KEY}
-      server_side_encryption_key: ${SERVER_SIDE_ENCRYPTION_KEY}
-      {{- with .Values.api.config.api }}
-      {{- toYaml . | nindent 6 }}
-      {{- end }}
-    features:
-      {{- toYaml .Values.api.config.features | nindent 6 }}
+    {{- toYaml $config | nindent 4 }}

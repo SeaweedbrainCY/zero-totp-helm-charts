@@ -1,9 +1,17 @@
 # REQUIRED. Public domain of the instance, without protocol or path.
+# Also sets environment.domain in config.yml.
 domain: ""
 
 # REQUIRED. Name of a Secret you create yourself (see the README), with these keys:
-#   flask-secret-key, server-side-encryption-key, private.pem, public.pem, database-password
-#   database-root-password   only when database.type is "mariadb"
+#   private.pem, public.pem                       (signing keys, mounted as files)
+#   flask-secret-key
+#   server-side-encryption-key
+#   database-password                             (only when database.type is "mariadb":
+#                                                  also database-root-password)
+# Optional keys, injected as environment variables only when used:
+#   smtp-password                                 (email validation)
+#   node-name-hmac-secret                         (api.health_check)
+#   sentry-dsn                                    (features.sentry)
 existingSecret: ""
 
 database:
@@ -50,24 +58,74 @@ api:
   # Keep replicaCount at 1 if you enable it.
   autoMigrate: false
 
-  # Extra settings for config.yml, see Zero-TOTP's config-example.yml.
-  # No secrets here: write "${MY_VAR}" and define MY_VAR in extraEnv.
+  # The whole Zero-TOTP config, rendered as-is into config.yml (see upstream
+  # api/config/config-example.yml). The chart only overrides environment.domain and,
+  # when database_uri is empty, database.database_uri.
+  #
+  # NEVER write secrets here: "${VAR}" placeholders are replaced by the API at startup
+  # from environment variables, all sourced from existingSecret.
+  #
+  # See https://docs.zero-totp.com/latest/self-host/setup/api/#mandatory-configuration-fields for mandatory fields
+  # See https://docs.zero-totp.com/latest/self-host/customization/ for configuration
   config:
-    api: {}
-      # IPs of your ingress controller. Without it, login rate limiting is skipped.
-      # trusted_proxy:
-      #   - 10.42.0.0/16
+    api:
+      port: 8080
+      # IPs (or CIDRs) of your ingress controller. Without it, login rate limiting is skipped.
+      trusted_proxy: []
+      private_key_path: /api/secret/private.pem
+      public_key_path: /api/secret/public.pem
+      flask_secret_key: "${FLASK_SECRET_KEY}"                      # existingSecret: flask-secret-key
+      server_side_encryption_key: "${SERVER_SIDE_ENCRYPTION_KEY}"  # existingSecret: server-side-encryption-key
+      session_token_validity: 600
+      refresh_token_validity: 86400
+      session_validity: 604800
+      health_check:
+        # Set to true to enable cluster node checks; then set node_name and generate a
+        # node-name-hmac-secret in the existingSecret (key node-name-hmac-secret).
+        node_check_enabled: false
+        node_name: ""
+        node_name_hmac_secret: "${NODE_NAME_HMAC_SECRET}"
+    environment:
+      type: production
+      domain: ""           # managed by the chart from the top-level "domain" value
+      config_version: 1.0  # do not change: server-side encryption requires >= 1.0
+    database:
+      # Built by the chart from the database.* values when left empty.
+      # Set it to override (e.g. a unix socket); use ${DATABASE_PASSWORD} for the password.
+      database_uri: ""
     features:
       signup_enabled: true
       emails:
+        # When true, the chart requires SMTP settings below (the API refuses to start otherwise).
         require_email_validation: false
+        email_sender_address: ""
+        email_smtp_server: ""
+        email_smtp_port: 587
+        email_smtp_username: ""
+        email_smtp_password: "${SMTP_PASSWORD}"    # existingSecret: smtp-password
+      rate_limiting:
+        login_attempts_limit_per_ip: 10
+        login_ban_time: 15
+        send_email_attempts_limit_per_user: 5
+        email_ban_time: 60
+      # Leave empty to disable. To enable, set the dsn, e.g.:
+      #   sentry:
+      #     dsn: "${SENTRY_DSN}"     # existingSecret: sentry-dsn
+      sentry: {}
+      default_backup_configuration:
+        backup_minimum_count: 20
+        max_age_in_days: 30
+      google_drive_backup:
+        enabled: false
+        # The client secret file must be mounted with extraVolumes / extraVolumeMounts.
+        client_secret_file_path: ".secret/client_secret.json"
+      ip_geolocation:
+        enabled: false
+        # The GeoIP database (a .mmdb file) must be mounted with extraVolumes / extraVolumeMounts.
+        geoip_database_path: ""
 
+  # Extra environment variables (they are appended after the ones from existingSecret).
   extraEnv: []
-    # - name: SMTP_PASSWORD
-    #   valueFrom:
-    #     secretKeyRef:
-    #       name: my-smtp-secret
-    #       key: password
 
   # Extra files, e.g. a GeoIP database or Google Drive credentials.
   extraVolumes: []

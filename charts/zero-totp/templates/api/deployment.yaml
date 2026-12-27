@@ -65,6 +65,26 @@ spec:
                 secretKeyRef:
                   name: {{ $secretName }}
                   key: database-password
+            # Optional secrets: the pod still starts when the key is missing, as long as
+            # the feature using it is disabled (see values.yaml).
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: smtp-password
+                  optional: true
+            - name: NODE_NAME_HMAC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: node-name-hmac-secret
+                  optional: true
+            - name: SENTRY_DSN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: sentry-dsn
+                  optional: true
             {{- with .Values.api.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
