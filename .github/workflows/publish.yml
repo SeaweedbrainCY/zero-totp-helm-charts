@@ -34,5 +34,5 @@ jobs:
         run: |
           VERSION="${TAG_NAME#v}"
           echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          helm package ./charts/zero-totp --version "$VERSION" --app-version "$VERSION"
+          helm package ./charts/zero-totp --version "$VERSION"
           helm push "zero-totp-${VERSION}.tgz" oci://ghcr.io/seaweedbraincy/charts
