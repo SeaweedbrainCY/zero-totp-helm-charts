@@ -1,0 +1,8 @@
+misconfigurations:
+  # False positive: config.yml only holds ${VAR} placeholders, resolved by the API at startup
+  # from existingSecret. The check skips "key=${VAR}" but not "key: ${VAR}", because it
+  # doesn't trim the space after the colon.
+  - id: KSV-0109
+    paths:
+      - "charts/zero-totp/templates/api/configmap.yaml"
+    statement: Only contains environment variable placeholders, no secrets.
