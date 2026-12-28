@@ -3,7 +3,9 @@ domain: zero-totp.example.com
 existingSecret: zero-totp-secrets
 
 database:
-  type: mariadb
+  type: embedded
+  embedded:
+    engine: mariadb
 
 api:
   config:
