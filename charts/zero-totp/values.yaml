@@ -97,8 +97,8 @@ api:
         # Set to true to enable cluster node checks; then set node_name and generate a
         # node-name-hmac-secret in the existingSecret (key node-name-hmac-secret).
         node_check_enabled: false
-        node_name: ""
-        node_name_hmac_secret: "${NODE_NAME_HMAC_SECRET}"
+        #node_name: ""
+        #node_name_hmac_secret: "${NODE_NAME_HMAC_SECRET}"
     environment:
       type: production
       domain: ""           # managed by the chart from the top-level "domain" value
@@ -112,11 +112,11 @@ api:
       emails:
         # When true, the chart requires SMTP settings below (the API refuses to start otherwise).
         require_email_validation: false
-        email_sender_address: ""
-        email_smtp_server: ""
-        email_smtp_port: 587
-        email_smtp_username: ""
-        email_smtp_password: "${SMTP_PASSWORD}"    # existingSecret: smtp-password
+        #email_sender_address: ""
+        #email_smtp_server: ""
+        #email_smtp_port: 587
+        #email_smtp_username: ""
+        #email_smtp_password: "${SMTP_PASSWORD}"    # existingSecret: smtp-password.
       rate_limiting:
         login_attempts_limit_per_ip: 10
         login_ban_time: 15
