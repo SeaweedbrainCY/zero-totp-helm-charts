@@ -1,0 +1,114 @@
+name: Release for a new Zero-TOTP version
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_version:
+        description: "Zero-TOTP version, without the leading v"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: app-release-${{ contains(inputs.app_version, '-dev.') && 'dev' || 'stable' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  APP_VERSION: ${{ inputs.app_version }}
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate version format
+        run: |
+          if [[ ! "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-dev\.[0-9]+)?$ ]]; then
+            echo "Invalid version"
+            exit 1
+          fi
+
+      - name: Check both images exist
+        run: |
+          for name in api frontend; do
+            docker buildx imagetools inspect "ghcr.io/seaweedbraincy/zero-totp-${name}:${APP_VERSION}"
+          done
+
+  dev:
+    needs: validate
+    if: contains(inputs.app_version, '-dev.')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag
+      actions: write # start publish.yml
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Tag and publish the chart prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest="$(git -c versionsort.suffix=-dev. for-each-ref --count=1 \
+            --sort=-version:refname --format='%(refname:strip=2)' 'refs/tags/v*')"
+
+          if [[ "$latest" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)-dev\.([0-9]+)$ ]]; then
+            tag="v${BASH_REMATCH[1]}-dev.$((BASH_REMATCH[2] + 1))"
+          elif [[ "$latest" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            tag="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] + 1))-dev.1"
+          else
+            echo "Unexpected latest tag: $latest"
+            exit 1
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          sed -i -E "s/^appVersion: .*/appVersion: \"$APP_VERSION\"/" charts/zero-totp/Chart.yaml
+          grep -qxF "appVersion: \"$APP_VERSION\"" charts/zero-totp/Chart.yaml
+          git diff --quiet || git commit -am "chore: Use Zero-TOTP $APP_VERSION"
+
+          # Only the tag is pushed: main never gets a dev version
+          git tag -a "$tag" -m "Zero-TOTP $APP_VERSION"
+          git push origin "refs/tags/$tag"
+          gh workflow run publish.yml --ref "$tag"
+
+  stable:
+    needs: validate
+    if: ${{ !contains(inputs.app_version, '-dev.') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the branch
+      pull-requests: write # open the PR
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Open the bump PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          branch="bump/zero-totp-$APP_VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+
+          sed -i -E "s/^appVersion: .*/appVersion: \"$APP_VERSION\"/" charts/zero-totp/Chart.yaml
+          grep -qxF "appVersion: \"$APP_VERSION\"" charts/zero-totp/Chart.yaml
+          if git diff --quiet; then
+            echo "Already up to date"
+            exit 0
+          fi
+
+          git commit -am "chore: Bump Zero-TOTP to $APP_VERSION"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" \
+            --title "chore: Bump Zero-TOTP to $APP_VERSION" \
+            --body "Check for database migrations and config changes before merging, then tag the chart."

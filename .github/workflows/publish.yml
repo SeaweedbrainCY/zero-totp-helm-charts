@@ -4,9 +4,11 @@ on:
   push:
     tags:
       - "v*"
+  workflow_dispatch: # used by app-release.yml, must run on a tag
 
 jobs:
   security_scan:
+    if: github.ref_type == 'tag'
     permissions:
       security-events: write
       contents: read
@@ -34,5 +36,9 @@ jobs:
         run: |
           VERSION="${TAG_NAME#v}"
           echo "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if helm show chart oci://ghcr.io/seaweedbraincy/charts/zero-totp --version "$VERSION" > /dev/null 2>&1; then
+            echo "Chart $VERSION is already published"
+            exit 1
+          fi
           helm package ./charts/zero-totp --version "$VERSION"
           helm push "zero-totp-${VERSION}.tgz" oci://ghcr.io/seaweedbraincy/charts
