@@ -54,7 +54,13 @@ jobs:
       - name: Tag and publish the chart prerelease
         env:
           GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.TAG_SIGNING_KEY }}
         run: |
+          if [[ -z "$SIGNING_KEY" ]]; then
+            echo "The TAG_SIGNING_KEY secret is not set"
+            exit 1
+          fi
+
           latest="$(git -c versionsort.suffix=-dev. for-each-ref --count=1 \
             --sort=-version:refname --format='%(refname:strip=2)' 'refs/tags/v*')"
 
@@ -67,15 +73,24 @@ jobs:
             exit 1
           fi
 
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          key_file="$RUNNER_TEMP/tag_signing_key"
+          trap 'rm -f "$key_file"' EXIT
+          (umask 077 && printf '%s\n' "$SIGNING_KEY" > "$key_file")
+
+          # GitHub only shows "Verified" if this email belongs to the account holding the
+          # signing key, so github-actions[bot] can't be used here
+          git config user.name "Zero-TOTP bot"
+          git config user.email "bot@zero-totp.com"
+          git config gpg.format ssh
+          git config user.signingkey "$key_file"
+          git config commit.gpgsign true
 
           sed -i -E "s/^appVersion: .*/appVersion: \"$APP_VERSION\"/" charts/zero-totp/Chart.yaml
           grep -qxF "appVersion: \"$APP_VERSION\"" charts/zero-totp/Chart.yaml
           git diff --quiet || git commit -am "chore: Use Zero-TOTP $APP_VERSION"
 
           # Only the tag is pushed: main never gets a dev version
-          git tag -a "$tag" -m "Zero-TOTP $APP_VERSION"
+          git tag -s "$tag" -m "Zero-TOTP $APP_VERSION"
           git push origin "refs/tags/$tag"
           gh workflow run publish.yml --ref "$tag"
 
